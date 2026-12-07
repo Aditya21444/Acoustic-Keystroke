@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Keystroke Recorder</title>
+<style>
+  /* ── Reset & Base ─────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0f1117;
+    --surface:  #1a1d27;
+    --surface2: #242838;
+    --border:   #2e3347;
+    --text:     #e4e6f0;
+    --muted:    #7a7f99;
+    --accent:   #6c8aff;
+    --accent2:  #a78bfa;
+    --green:    #34d399;
+    --amber:    #fbbf24;
+    --red:      #f87171;
+    --radius:   10px;
+  }
+
+  html, body {
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Layout ───────────────────────────────────────────── */
+  .app {
+    max-width: 540px;
+    margin: 0 auto;
+    padding: 16px 14px 100px;
+  }
+
+  h1 {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: -0.01em;
+  }
+  h1 span { color: var(--muted); font-weight: 400; font-size: 0.85rem; margin-left: 8px; }
+
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* ── Cards ────────────────────────────────────────────── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .card-title {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  /* ── Status Badge ─────────────────────────────────────── */
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    transition: all 0.2s;
+  }
+  .status-badge.waiting  { color: var(--muted); border-color: var(--border); }
+  .status-badge.detected { color: var(--amber); border-color: var(--amber); background: rgba(251,191,36,0.08); }
+  .status-badge.recording{ color: var(--red);   border-color: var(--red);   background: rgba(248,113,113,0.08); }
+  .status-badge.saving   { color: var(--accent); border-color: var(--accent); background: rgba(108,138,255,0.08); }
+  .status-badge.completed{ color: var(--green); border-color: var(--green); background: rgba(52,211,153,0.08); }
+  .status-badge.paused   { color: var(--amber); border-color: var(--amber); background: rgba(251,191,36,0.06); }
+  .status-badge.error    { color: var(--red);   border-color: var(--red);   background: rgba(248,113,113,0.1); }
+
+  .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .dot.pulse { animation: pulse 1s infinite; }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* ── Progress ─────────────────────────────────────────── */
+  .progress-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .progress-label {
+    font-size: 1.5rem;
+    font-weight: 700;
+    min-width: 60px;
+    color: var(--text);
+  }
+  .progress-bar-wrap {
+    flex: 1;
+    height: 8px;
+    background: var(--surface2);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 4px;
+    width: 0%;
+    transition: width 0.4s cubic-bezier(0.4,0,0.2,1);
+  }
+  .progress-target {
+    font-size: 0.8rem;
+    color: var(--muted);
+    min-width: 50px;
+    text-align: right;
+  }
+
+  /* ── Level Meter ──────────────────────────────────────── */
+  .meter-wrap {
+    height: 10px;
+    background: var(--surface2);
+    border-radius: 5px;
+    overflow: hidden;
+    margin-top: 6px;
+  }
+  .meter-bar {
+    height: 100%;
+    width: 0%;
+    border-radius: 5px;
+    transition: width 0.05s linear;
+    background: linear-gradient(90deg, var(--green) 0%, var(--amber) 70%, var(--red) 100%);
+  }
+  .meter-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  /* ── Key Selector ─────────────────────────────────────── */
+  .key-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .key-btn {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 8px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    font-family: inherit;
+  }
+  .key-btn:hover { background: var(--border); border-color: var(--accent); }
+  .key-btn.selected {
+    background: rgba(108,138,255,0.18);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .key-btn.has-data::after {
+    content: attr(data-count);
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    background: var(--green);
+    color: #000;
+    font-size: 0.6rem;
+    font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 8px;
+    min-width: 14px;
+    text-align: center;
+  }
+  .key-section-label {
+    width: 100%;
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    margin: 6px 0 2px;
+    font-weight: 600;
+  }
+
+  /* ── Settings ─────────────────────────────────────────── */
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .setting-row:last-child { margin-bottom: 0; }
+  .setting-label {
+    font-size: 0.82rem;
+    color: var(--text);
+    flex: 1;
+  }
+  .setting-hint {
+    font-size: 0.72rem;
+    color: var(--muted);
+    display: block;
+  }
+  .setting-row input[type=range] {
+    flex: 0 0 110px;
+    accent-color: var(--accent);
+  }
+  .setting-row input[type=number] {
+    width: 72px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    padding: 5px 8px;
+    font-size: 0.85rem;
+    font-family: inherit;
+  }
+  .setting-val {
+    min-width: 36px;
+    text-align: right;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  /* ── Buttons ──────────────────────────────────────────── */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 11px 20px;
+    border: none;
+    border-radius: var(--radius);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: inherit;
+    letter-spacing: 0.01em;
+  }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.15); }
+  .btn-danger  { background: var(--red); color: #fff; }
+  .btn-danger:hover:not(:disabled) { filter: brightness(1.1); }
+  .btn-ghost {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .btn-ghost:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .btn-amber {
+    background: var(--amber);
+    color: #000;
+  }
+  .btn-amber:hover:not(:disabled) { filter: brightness(1.1); }
+
+  .controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .controls .btn { flex: 1; min-width: 90px; }
+
+  /* ── Error / Log ──────────────────────────────────────── */
+  .log-box {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 0.75rem;
+    color: var(--muted);
+    max-height: 100px;
+    overflow-y: auto;
+    font-family: monospace;
+    margin-top: 8px;
+  }
+  .log-entry { margin-bottom: 2px; }
+  .log-entry.err { color: var(--red); }
+  .log-entry.ok  { color: var(--green); }
+
+  /* ── Dataset table ────────────────────────────────────── */
+  .ds-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+  }
+  .ds-table th {
+    text-align: left;
+    padding: 4px 6px;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--border);
+  }
+  .ds-table td {
+    padding: 5px 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ds-table tr:last-child td { border-bottom: none; }
+
+  .export-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .export-row .btn { font-size: 0.82rem; padding: 9px 14px; }
+
+  /* ── Misc ─────────────────────────────────────────────── */
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .flex-end { justify-content: flex-end; }
+  .mt8 { margin-top: 8px; }
+  .mt4 { margin-top: 4px; }
+
+  .server-url {
+    font-size: 0.72rem;
+    color: var(--muted);
+    word-break: break-all;
+  }
+  .dot-online { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green); margin-right: 4px; }
+  .dot-offline { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--red); margin-right: 4px; }
+
+  /* mobile bottom padding */
+  @media (max-width: 400px) {
+    .btn { padding: 10px 12px; font-size: 0.82rem; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>⌨️ Keystroke Recorder <span id="connStatus">connecting…</span></h1>
+  </div>
+
+  <!-- Status + Progress -->
+  <div class="card">
+    <div class="card-title">Session Status</div>
+    <div class="row" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+      <div id="statusBadge" class="status-badge waiting">
+        <span class="dot"></span>
+        <span id="statusText">WAITING</span>
+      </div>
+      <div style="font-size:0.8rem; color:var(--muted);">
+        Key: <strong id="currentKeyLabel" style="color:var(--text)">—</strong>
+      </div>
+    </div>
+
+    <div class="progress-row mt8">
+      <div class="progress-label"><span id="doneCount">0</span></div>
+      <div class="progress-bar-wrap">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+      <div class="progress-target">/ <span id="targetCount">15</span></div>
+    </div>
+
+    <!-- Level Meter -->
+    <div class="card-title mt8">Microphone Level</div>
+    <div class="meter-wrap">
+      <div class="meter-bar" id="meterBar"></div>
+    </div>
+    <div class="meter-label">
+      <span>Silence</span>
+      <span id="dbValue">— dBFS</span>
+    </div>
+  </div>
+
+  <!-- Key Selector -->
+  <div class="card">
+    <div class="card-title">Key to Record</div>
+    <div class="key-grid" id="keyGrid"></div>
+  </div>
+
+  <!-- Settings -->
+  <div class="card">
+    <div class="card-title">Settings</div>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        Target recordings
+        <span class="setting-hint">per key</span>
+      </div>
+      <input type="number" id="targetInput" min="1" max="200" value="15" style="width:64px;">
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        Threshold
+        <span class="setting-hint">detection sensitivity (dBFS)</span>
+      </div>
+      <input type="range" id="threshRange" min="-80" max="-10" value="-40" step="1">
+      <span class="setting-val" id="threshVal">-40</span>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        Cooldown
+        <span class="setting-hint">ms between detections</span>
+      </div>
+      <input type="range" id="cooldownRange" min="100" max="2000" value="400" step="50">
+      <span class="setting-val" id="cooldownVal">400ms</span>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        Pre-buffer
+        <span class="setting-hint">ms captured before event</span>
+      </div>
+      <input type="range" id="preRange" min="20" max="300" value="80" step="10">
+      <span class="setting-val" id="preVal">80ms</span>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        Post-capture
+        <span class="setting-hint">ms captured after event</span>
+      </div>
+      <input type="range" id="postRange" min="100" max="800" value="300" step="20">
+      <span class="setting-val" id="postVal">300ms</span>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="card">
+    <div class="card-title">Controls</div>
+    <div class="controls">
+      <button class="btn btn-primary" id="btnStart"  onclick="startSession()">▶ Start</button>
+      <button class="btn btn-amber"   id="btnPause"  onclick="pauseSession()" disabled>⏸ Pause</button>
+      <button class="btn btn-ghost"   id="btnResume" onclick="resumeSession()" disabled>⏯ Resume</button>
+      <button class="btn btn-danger"  id="btnStop"   onclick="stopSession()" disabled>■ Stop</button>
+    </div>
+    <div class="mt8" style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-ghost" onclick="redoKey()" style="font-size:0.8rem; padding:8px 12px;">
+        🔁 Redo current key
+      </button>
+    </div>
+  </div>
+
+  <!-- Dataset -->
+  <div class="card">
+    <div class="card-title">Dataset Progress</div>
+    <table class="ds-table">
+      <thead>
+        <tr><th>Key</th><th>Samples</th><th>Status</th></tr>
+      </thead>
+      <tbody id="dsTableBody"></tbody>
+    </table>
+    <div class="export-row">
+      <button class="btn btn-ghost" onclick="refreshDataset()">↻ Refresh</button>
+      <button class="btn btn-primary" onclick="exportDataset()">⬇ Export ZIP</button>
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div class="card">
+    <div class="card-title">Log</div>
+    <div class="log-box" id="logBox"></div>
+  </div>
+
+</div><!-- /app -->
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  Configuration
+// ═══════════════════════════════════════════════════════════════
+const SERVER_BASE = window.location.origin;  // same origin (HTTPS)
+
+// ═══════════════════════════════════════════════════════════════
+//  State
+// ═══════════════════════════════════════════════════════════════
+let audioCtx      = null;
+let analyserNode  = null;
+let micStream     = null;
+let processorNode = null;
+let sourceNode    = null;
+
+let sessionActive = false;
+let sessionPaused = false;
+let selectedKey   = null;
+let doneCount     = 0;
+let targetCount   = 15;
+
+// Rolling pre-buffer (Float32 samples, populated one sample at a time)
+let preBuffer    = [];
+let preBufferCap = 0;   // max samples in pre-buffer
+
+// Detection state
+let inEvent      = false;
+let postSamples  = 0;   // samples still to capture after the trigger
+let postCapCap   = 0;   // total post-capture samples (from settings)
+let eventBuffer  = [];  // accumulates samples for the current event
+let cooldownLeft = 0;   // samples remaining in cooldown (per-sample counter)
+let lastCooldown = 0;   // samples for a full cooldown period
+
+// Upload retry queue: each entry is { float32, key, settings snapshot }
+let pendingRetry = null;
+
+// Settings (updated from sliders)
+let settings = {
+  threshold:    -40,   // dBFS  (peak, per-sample)
+  cooldownMs:   400,
+  preMs:        80,
+  postMs:       300,
+};
+
+// ═══════════════════════════════════════════════════════════════
+//  Key definitions
+// ═══════════════════════════════════════════════════════════════
+const KEY_GROUPS = [
+  {
+    label: "Letters",
+    keys: "abcdefghijklmnopqrstuvwxyz".split("").map(c => ({ label: c, value: c }))
+  },
+  {
+    label: "Digits",
+    keys: "0123456789".split("").map(c => ({ label: c, value: c }))
+  },
+  {
+    label: "Common Symbols",
+    keys: [
+      { label: "Space",  value: "space" },
+      { label: "Enter",  value: "enter" },
+      { label: "⌫ BS",   value: "backspace" },
+      { label: "Tab",    value: "tab" },
+      { label: ".",      value: "period" },
+      { label: ",",      value: "comma" },
+      { label: ";",      value: "semicolon" },
+      { label: "'",      value: "apostrophe" },
+      { label: "/",      value: "slash" },
+      { label: "\\",     value: "backslash" },
+      { label: "-",      value: "minus" },
+      { label: "=",      value: "equal" },
+      { label: "[",      value: "leftbracket" },
+      { label: "]",      value: "rightbracket" },
+      { label: "`",      value: "grave" },
+      { label: "Shift",  value: "shift" },
+      { label: "Ctrl",   value: "ctrl" },
+      { label: "Alt",    value: "alt" },
+    ]
+  }
+];
+
+// Dataset cache
+let datasetCache = {};
+
+// ═══════════════════════════════════════════════════════════════
+//  UI helpers
+// ═══════════════════════════════════════════════════════════════
+function log(msg, type = "") {
+  const box = document.getElementById("logBox");
+  const e = document.createElement("div");
+  e.className = "log-entry " + type;
+  const ts = new Date().toLocaleTimeString();
+  e.textContent = `[${ts}] ${msg}`;
+  box.appendChild(e);
+  box.scrollTop = box.scrollHeight;
+}
+
+function setStatus(state) {
+  const badge = document.getElementById("statusBadge");
+  const text  = document.getElementById("statusText");
+  const dot   = badge.querySelector(".dot");
+  badge.className = "status-badge " + state;
+  text.textContent = state.toUpperCase();
+  dot.className = "dot" + (["recording","saving","detected"].includes(state) ? " pulse" : "");
+}
+
+function updateProgress() {
+  const pct = targetCount > 0 ? Math.min(100, (doneCount / targetCount) * 100) : 0;
+  document.getElementById("progressBar").style.width = pct + "%";
+  document.getElementById("doneCount").textContent   = doneCount;
+  document.getElementById("targetCount").textContent  = targetCount;
+}
+
+function updateButtonStates() {
+  document.getElementById("btnStart").disabled  = sessionActive || !selectedKey;
+  document.getElementById("btnPause").disabled  = !sessionActive || sessionPaused;
+  document.getElementById("btnResume").disabled = !sessionPaused;
+  document.getElementById("btnStop").disabled   = !sessionActive && !sessionPaused;
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Key Grid
+// ═══════════════════════════════════════════════════════════════
+function buildKeyGrid() {
+  const grid = document.getElementById("keyGrid");
+  grid.innerHTML = "";
+
+  for (const group of KEY_GROUPS) {
+    const lbl = document.createElement("div");
+    lbl.className = "key-section-label";
+    lbl.textContent = group.label;
+    grid.appendChild(lbl);
+
+    for (const k of group.keys) {
+      const btn = document.createElement("button");
+      btn.className = "key-btn";
+      btn.textContent = k.label;
+      btn.dataset.value = k.value;
+      btn.id = "key_" + k.value;
+      btn.onclick = () => selectKey(k.value);
+      grid.appendChild(btn);
+    }
+  }
+}
+
+function selectKey(value) {
+  if (sessionActive) return;
+  selectedKey = value;
+
+  document.querySelectorAll(".key-btn").forEach(b => b.classList.remove("selected"));
+  const btn = document.getElementById("key_" + value);
+  if (btn) btn.classList.add("selected");
+
+  document.getElementById("currentKeyLabel").textContent = value;
+
+  // Set doneCount from dataset cache
+  doneCount = datasetCache[value] || 0;
+  updateProgress();
+  updateButtonStates();
+  log(`Selected key: "${value}" (${doneCount} existing samples)`);
+}
+
+function updateKeyBadges() {
+  for (const [key, count] of Object.entries(datasetCache)) {
+    const btn = document.getElementById("key_" + key);
+    if (btn) {
+      if (count > 0) {
+        btn.classList.add("has-data");
+        btn.dataset.count = count;
+      } else {
+        btn.classList.remove("has-data");
+        delete btn.dataset.count;
+      }
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Settings sliders
+// ═══════════════════════════════════════════════════════════════
+function bindSliders() {
+  const bind = (id, valId, suffix, key, parse) => {
+    const el = document.getElementById(id);
+    el.addEventListener("input", () => {
+      const v = parse(el.value);
+      document.getElementById(valId).textContent = v + suffix;
+      settings[key] = v;
+      recalcBufferSizes();
+    });
+  };
+
+  bind("threshRange",   "threshVal",   "",    "threshold",  Number);
+  bind("cooldownRange", "cooldownVal", "ms",  "cooldownMs", Number);
+  bind("preRange",      "preVal",      "ms",  "preMs",      Number);
+  bind("postRange",     "postVal",     "ms",  "postMs",     Number);
+
+  document.getElementById("targetInput").addEventListener("input", e => {
+    // Clamp to 1–999; the HTML max="200" is advisory, not enforced by all browsers.
+    const raw = parseInt(e.target.value);
+    targetCount = Number.isFinite(raw) ? Math.min(999, Math.max(1, raw)) : 15;
+    e.target.value = targetCount;
+    updateProgress();
+  });
+}
+
+function recalcBufferSizes() {
+  if (!audioCtx) return;
+  const sr = audioCtx.sampleRate;
+  preBufferCap = Math.ceil((settings.preMs / 1000) * sr);
+  postCapCap   = Math.ceil((settings.postMs / 1000) * sr);
+  lastCooldown = Math.ceil((settings.cooldownMs / 1000) * sr);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Audio Pipeline
+// ═══════════════════════════════════════════════════════════════
+async function initAudio() {
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl:  false,
+        sampleRate:       44100,
+      },
+      video: false,
+    });
+  } catch (err) {
+    log("Microphone access denied: " + err.message, "err");
+    throw err;
+  }
+
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 });
+  if (audioCtx.state === "suspended") await audioCtx.resume();
+
+  sourceNode   = audioCtx.createMediaStreamSource(micStream);
+  analyserNode = audioCtx.createAnalyser();
+  analyserNode.fftSize = 1024;
+  sourceNode.connect(analyserNode);
+
+  // ScriptProcessor is deprecated but universally supported on mobile Chrome.
+  // Using 2048-frame buffer for balance of latency and reliability.
+  const bufSize = 2048;
+  processorNode = audioCtx.createScriptProcessor(bufSize, 1, 1);
+  analyserNode.connect(processorNode);
+  processorNode.connect(audioCtx.destination);
+
+  recalcBufferSizes();
+  lastCooldown = Math.ceil((settings.cooldownMs / 1000) * audioCtx.sampleRate);
+
+  processorNode.onaudioprocess = onAudioProcess;
+  log(`Audio ready — sample rate: ${audioCtx.sampleRate} Hz`, "ok");
+  log("Note: threshold is a peak dBFS test; meter shows RMS (will read lower than peak for the same audio).");
+}
+
+function onAudioProcess(e) {
+  const data = e.inputBuffer.getChannelData(0);  // Float32Array
+
+  // ── Level meter (runs always) ─────────────────────
+  updateMeter(data);
+
+  if (!sessionActive || sessionPaused) return;
+  if (doneCount >= targetCount) return;
+
+  // ── Per-sample state machine ──────────────────────
+  // Pre-buffer, cooldown, and detection are all updated one sample at a
+  // time so that:
+  //   - the pre-buffer never contains samples from after the trigger
+  //   - cooldown expiry is not coarsened to block boundaries
+  //
+  // NOTE: ScriptProcessorNode is deprecated. AudioWorklet is preferred but
+  // requires a separate .js file, which breaks the single-file design. The
+  // processor works on all current Android Chrome versions.
+
+  for (let i = 0; i < data.length; i++) {
+    const s    = data[i];
+    const absS = Math.abs(s);
+    const dbFS = absS > 0 ? 20 * Math.log10(absS) : -Infinity;
+
+    if (!inEvent) {
+      // ── Accumulate pre-buffer one sample at a time ──
+      // This must happen before the threshold check so the triggering
+      // sample is NOT included in the pre-buffer (it goes into eventBuffer).
+      preBuffer.push(s);
+      if (preBuffer.length > preBufferCap) preBuffer.shift();
+
+      // ── Decrement cooldown one sample at a time ─────
+      if (cooldownLeft > 0) {
+        cooldownLeft--;
+        continue;   // still in cooldown; don't test threshold
+      }
+
+      // ── Threshold test ──────────────────────────────
+      if (dbFS >= settings.threshold) {
+        inEvent     = true;
+        postSamples = postCapCap;
+        // Snapshot key at detection time (fix: was read at upload time)
+        const capturedKey = selectedKey;
+        // Pre-buffer holds only audio that arrived before this sample.
+        // Seed event buffer with it, then append the trigger sample.
+        eventBuffer = preBuffer.slice();
+        eventBuffer.push(s);
+        preBuffer = [];
+        setStatus("detected");
+        setTimeout(() => { if (inEvent) setStatus("recording"); }, 50);
+        // Store key on the buffer so processEvent() uses it even if the
+        // user switches keys before the upload completes.
+        eventBuffer._key = capturedKey;
+      }
+
+    } else {
+      // ── Post-capture ────────────────────────────────
+      eventBuffer.push(s);
+      postSamples--;
+      if (postSamples <= 0) {
+        inEvent      = false;
+        cooldownLeft = lastCooldown;
+        const captured = eventBuffer;
+        const key      = captured._key;
+        eventBuffer    = [];
+        processEvent(captured, key);
+      }
+    }
+  }
+}
+
+function updateMeter(data) {
+  // RMS
+  let sum = 0;
+  for (const s of data) sum += s * s;
+  const rms = Math.sqrt(sum / data.length);
+  const db  = rms > 0 ? Math.max(-80, 20 * Math.log10(rms)) : -80;
+
+  const pct = Math.max(0, Math.min(100, ((db + 80) / 80) * 100));
+  document.getElementById("meterBar").style.width = pct + "%";
+  document.getElementById("dbValue").textContent   = db.toFixed(1) + " dBFS";
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  PCM16 WAV encoding + Resampling
+// ═══════════════════════════════════════════════════════════════
+
+function resampleIfNeeded(float32, fromRate, toRate) {
+  if (fromRate === toRate) return float32;
+  const ratio = fromRate / toRate;
+  const outLen = Math.round(float32.length / ratio);
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const srcIdx = i * ratio;
+    const lo = Math.floor(srcIdx);
+    const hi = Math.min(lo + 1, float32.length - 1);
+    const frac = srcIdx - lo;
+    out[i] = float32[lo] * (1 - frac) + float32[hi] * frac;
+  }
+  return out;
+}
+
+function encodeWAV(float32, sampleRate) {
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+  const blockAlign = numChannels * (bitsPerSample / 8);
+  const dataLength = float32.length * 2;  // 2 bytes per sample
+  const buffer = new ArrayBuffer(44 + dataLength);
+  const view   = new DataView(buffer);
+
+  function writeStr(offset, str) {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  }
+
+  writeStr(0,  "RIFF");
+  view.setUint32(4,  36 + dataLength, true);
+  writeStr(8,  "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);             // chunk size
+  view.setUint16(20, 1,  true);             // PCM
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate,  true);
+  view.setUint32(28, byteRate,    true);
+  view.setUint16(32, blockAlign,  true);
+  view.setUint16(34, bitsPerSample, true);
+  writeStr(36, "data");
+  view.setUint32(40, dataLength,  true);
+
+  // Convert Float32 → Int16
+  let offset = 44;
+  for (let i = 0; i < float32.length; i++) {
+    let s = Math.max(-1, Math.min(1, float32[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    offset += 2;
+  }
+
+  return buffer;
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Upload
+// ═══════════════════════════════════════════════════════════════
+
+// Build a FormData payload from pre-encoded audio and a settings snapshot.
+function buildFormData(blob, key, snap) {
+  const form = new FormData();
+  form.append("file",          blob,            "recording.wav");
+  form.append("key",           key);
+  form.append("threshold",     String(snap.threshold));
+  form.append("cooldown_ms",   String(snap.cooldownMs));
+  form.append("pre_buffer_ms", String(snap.preMs));
+  form.append("post_buffer_ms",String(snap.postMs));
+  return form;
+}
+
+// key is captured at detection time and passed in explicitly (fix: was read
+// from the global selectedKey after the async boundary).
+async function processEvent(float32, key) {
+  setStatus("saving");
+
+  // Snapshot settings at encode time so a slider change mid-upload
+  // doesn't corrupt the metadata.
+  const snap = { ...settings };
+
+  const sr       = audioCtx.sampleRate;
+  const resampled = resampleIfNeeded(float32, sr, 44100);
+  const wavBuffer = encodeWAV(resampled, 44100);
+  const blob      = new Blob([wavBuffer], { type: "audio/wav" });
+
+  const tryUpload = async () => {
+    const form = buildFormData(blob, key, snap);
+    const resp = await fetch(`${SERVER_BASE}/api/upload`, {
+      method: "POST",
+      body: form,
+    });
+    return resp;
+  };
+
+  let resp;
+  try {
+    resp = await tryUpload();
+  } catch (err) {
+    // Network failure — wait 2 s and retry once.
+    log(`Upload failed (${err.message}), retrying in 2 s…`, "err");
+    await new Promise(r => setTimeout(r, 2000));
+    try {
+      resp = await tryUpload();
+    } catch (err2) {
+      log(`Retry failed: ${err2.message} — recording lost`, "err");
+      setStatus("waiting");
+      return;
+    }
+  }
+
+  let result;
+  try {
+    result = await resp.json();
+  } catch {
+    log("Server returned non-JSON response", "err");
+    setStatus("waiting");
+    return;
+  }
+
+  if (!resp.ok) {
+    // Server-side rejection (bad audio, unknown key, etc.) — no retry.
+    log(`Upload rejected: ${result.error}`, "err");
+    setStatus("waiting");
+    return;
+  }
+
+  doneCount++;
+  datasetCache[key] = (datasetCache[key] || 0) + 1;
+  updateKeyBadges();
+  updateProgress();
+
+  log(`Saved ${result.filename} (${result.duration_seconds.toFixed(2)}s)`, "ok");
+
+  if (doneCount >= targetCount) {
+    setStatus("completed");
+    log(`✓ Completed ${targetCount} recordings for "${key}"`, "ok");
+    sessionActive = false;
+    sessionPaused = false;
+    updateButtonStates();
+  } else {
+    setStatus("waiting");
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Session Controls
+// ═══════════════════════════════════════════════════════════════
+async function startSession() {
+  if (!selectedKey) {
+    log("Select a key first", "err");
+    return;
+  }
+
+  targetCount = parseInt(document.getElementById("targetInput").value) || 15;
+  updateProgress();
+
+  if (!audioCtx) {
+    try {
+      await initAudio();
+    } catch {
+      return;
+    }
+  } else if (audioCtx.state === "suspended") {
+    await audioCtx.resume();
+  }
+
+  // Reset state
+  preBuffer    = [];
+  eventBuffer  = [];
+  inEvent      = false;
+  cooldownLeft = 0;
+  recalcBufferSizes();
+
+  sessionActive = true;
+  sessionPaused = false;
+  setStatus("waiting");
+  updateButtonStates();
+  log(`Session started for key "${selectedKey}" — target: ${targetCount}`, "ok");
+}
+
+function pauseSession() {
+  sessionPaused = true;
+  // Discard any in-progress event so resuming always starts clean.
+  // Leaving inEvent=true and a partial eventBuffer would cause the
+  // resumed session to append new audio to the old, interrupted capture.
+  if (inEvent) {
+    inEvent     = false;
+    eventBuffer = [];
+    cooldownLeft = 0;
+    log("Paused mid-event — partial capture discarded");
+  }
+  preBuffer = [];
+  setStatus("paused");
+  updateButtonStates();
+  log("Session paused");
+}
+
+function resumeSession() {
+  sessionPaused = false;
+  sessionActive = true;
+  setStatus("waiting");
+  updateButtonStates();
+  log("Session resumed");
+}
+
+function stopSession() {
+  sessionActive = false;
+  sessionPaused = false;
+  inEvent       = false;
+  eventBuffer   = [];
+  setStatus("waiting");
+  updateButtonStates();
+  log("Session stopped");
+}
+
+async function redoKey() {
+  if (!selectedKey) { log("No key selected", "err"); return; }
+  if (sessionActive) { log("Stop the session before redoing a key", "err"); return; }
+  if (!confirm(`Delete all recordings for "${selectedKey}" and restart?`)) return;
+
+  try {
+    const resp = await fetch(`${SERVER_BASE}/api/keys/${selectedKey}/delete`, { method: "POST" });
+    if (!resp.ok) throw new Error("Server error");
+    doneCount = 0;
+    datasetCache[selectedKey] = 0;
+    updateKeyBadges();
+    updateProgress();
+    log(`Cleared recordings for "${selectedKey}"`, "ok");
+  } catch (err) {
+    log("Redo failed: " + err.message, "err");
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Dataset UI
+// ═══════════════════════════════════════════════════════════════
+async function refreshDataset() {
+  try {
+    const resp = await fetch(`${SERVER_BASE}/api/progress`);
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    datasetCache = await resp.json();
+    renderDatasetTable();
+    updateKeyBadges();
+
+    // Update doneCount for currently selected key
+    if (selectedKey) {
+      doneCount = datasetCache[selectedKey] || 0;
+      updateProgress();
+    }
+  } catch (err) {
+    log("Failed to fetch progress: " + err.message, "err");
+  }
+}
+
+function renderDatasetTable() {
+  const tbody = document.getElementById("dsTableBody");
+  tbody.innerHTML = "";
+
+  const entries = Object.entries(datasetCache);
+  if (entries.length === 0) {
+    const row = tbody.insertRow();
+    const cell = row.insertCell();
+    cell.colSpan = 3;
+    cell.style.cssText = "color:var(--muted); text-align:center; padding:12px;";
+    cell.textContent = "No recordings yet";
+    return;
+  }
+
+  for (const [key, count] of entries.sort((a, b) => a[0].localeCompare(b[0]))) {
+    const pct  = Math.round((count / targetCount) * 100);
+    const done = count >= targetCount;
+
+    const row = tbody.insertRow();
+
+    const keyCell = row.insertCell();
+    const strong  = document.createElement("strong");
+    strong.textContent = key;          // textContent — no injection risk
+    keyCell.appendChild(strong);
+
+    row.insertCell().textContent = String(count);
+
+    const statusCell = row.insertCell();
+    const badge      = document.createElement("span");
+    badge.style.color = done ? "var(--green)" : "var(--amber)";
+    badge.textContent = done ? "✓ Done" : `${pct}%`;
+    statusCell.appendChild(badge);
+  }
+}
+
+function exportDataset() {
+  window.location.href = `${SERVER_BASE}/api/export`;
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Connection Check
+// ═══════════════════════════════════════════════════════════════
+async function checkConnection() {
+  const el = document.getElementById("connStatus");
+  try {
+    const resp = await fetch(`${SERVER_BASE}/api/health`, { signal: AbortSignal.timeout(3000) });
+    if (resp.ok) {
+      el.innerHTML = `<span class="dot-online"></span>connected`;
+      el.style.color = "var(--green)";
+    } else {
+      throw new Error();
+    }
+  } catch {
+    el.innerHTML = `<span class="dot-offline"></span>offline`;
+    el.style.color = "var(--red)";
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Init
+// ═══════════════════════════════════════════════════════════════
+(function init() {
+  buildKeyGrid();
+  bindSliders();
+  updateButtonStates();
+  updateProgress();
+  checkConnection();
+  refreshDataset();
+  setInterval(checkConnection, 10000);
+  setInterval(() => { if (!sessionActive) refreshDataset(); }, 30000);
+
+  log("App ready. Select a key, then press Start.", "ok");
+})();
+</script>
+</body>
+</html>

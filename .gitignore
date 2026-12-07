@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Venvs
+.venv/
+/home/Adi/venvs/
+
+# Data — don't commit recordings or generated files
+data/raw/
+data/isolated*/
+data/val_*/
+data/spectrograms*/
+data/processed/
+
+# Models — too large
+models/
+
+# SSL certs
+recorder/certs/
+
+# Reference clone — has its own git
+github/
+
+# Node
+src/dashboard/node_modules/
+src/dashboard/dist/
+
+# Misc
+.DS_Store
+*.log
+Thumbs.db
+android-recorder/certs/ 
+*.pem 
+*.key 
+github/ 
+.venv/ 
+__pycache__/ 
+data/ 
+models/ 
+android-recorder/certs/ 
+*.pem 
+*.key 
+github/ 
+.venv/ 
+__pycache__/ 
+data/ 
+models/ 
